@@ -66,7 +66,7 @@ def user(uid, name=""):
 
 
 async def ask_diana(hist, text):
-    """چت با مدل — Pollinations (رایگان، بدون کلید) با درخواست GET"""
+    """چت با مدل — Pollinations (رایگان، بدون کلید)"""
     lines = []
     for role, m in hist[-HISTORY_LIMIT:]:
         who = "کاربر" if role == "u" else "دیانا"
@@ -74,16 +74,24 @@ async def ask_diana(hist, text):
     lines.append(f"کاربر: {text}")
     lines.append("دیانا:")
     prompt = "\n".join(lines)
-    url = "https://text.pollinations.ai/" + urllib.parse.quote(prompt)
-    q = "?system=" + urllib.parse.quote(PERSONA) + "&model=" + urllib.parse.quote(MODEL) + "&private=true"
-    try:
-        async with httpx.AsyncClient(timeout=70) as cl:
-            r = await cl.get(url + q)
-        if r.status_code == 200 and r.text.strip():
-            return r.text.strip()[:900]
-        print("ai error", r.status_code, r.text[:200], flush=True)
-    except Exception as e:
-        print("ai exception", repr(e), flush=True)
+
+    headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) DianaBot/1.0",
+               "Accept": "text/plain"}
+    base = "https://text.pollinations.ai/"
+    tries = [
+        base + urllib.parse.quote(prompt) + "?system=" + urllib.parse.quote(PERSONA) + "&model=openai&referrer=dianabot",
+        base + urllib.parse.quote(prompt) + "?system=" + urllib.parse.quote(PERSONA) + "&referrer=dianabot",
+        base + urllib.parse.quote(prompt),
+    ]
+    async with httpx.AsyncClient(timeout=70, follow_redirects=True) as cl:
+        for i, url in enumerate(tries):
+            try:
+                r = await cl.get(url, headers=headers)
+                if r.status_code == 200 and r.text.strip():
+                    return r.text.strip()[:900]
+                print("ai error", i, r.status_code, r.text[:200], flush=True)
+            except Exception as e:
+                print("ai exception", i, repr(e), flush=True)
     return "😥 الان حال ندارم حرف بزنم، یه لحظه بعد امتحان کن"
 
 
