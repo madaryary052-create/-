@@ -11,6 +11,7 @@ import random
 import time
 
 import httpx
+import urllib.parse
 from telegram import Update
 from telegram.ext import (Application, CommandHandler, ContextTypes,
                           MessageHandler, filters)
@@ -65,24 +66,21 @@ def user(uid, name=""):
 
 
 async def ask_diana(hist, text):
-    """چت با مدل — پیش‌فرض: Pollinations (رایگان، بدون کلید)"""
-    msgs = [{"role": "system", "content": PERSONA}]
+    """چت با مدل — Pollinations (رایگان، بدون کلید) با درخواست GET"""
+    lines = []
     for role, m in hist[-HISTORY_LIMIT:]:
-        msgs.append({"role": "user" if role == "u" else "assistant", "content": m})
-    msgs.append({"role": "user", "content": text})
-    body = {"model": MODEL, "messages": msgs, "temperature": 1.0, "max_tokens": 300, "private": True}
-    headers = {"Content-Type": "application/json"}
-    if AI_KEY:
-        headers["Authorization"] = "Bearer " + AI_KEY
+        who = "کاربر" if role == "u" else "دیانا"
+        lines.append(f"{who}: {m}")
+    lines.append(f"کاربر: {text}")
+    lines.append("دیانا:")
+    prompt = "\n".join(lines)
+    url = "https://text.pollinations.ai/" + urllib.parse.quote(prompt)
+    q = "?system=" + urllib.parse.quote(PERSONA) + "&model=" + urllib.parse.quote(MODEL) + "&private=true"
     try:
         async with httpx.AsyncClient(timeout=70) as cl:
-            r = await cl.post(API, json=body, headers=headers)
-        if r.status_code == 200:
-            j = r.json()
-            out = j["choices"][0]["message"]["content"]
-            if isinstance(out, list):
-                out = "".join(p.get("text", "") for p in out if isinstance(p, dict))
-            return str(out).strip()
+            r = await cl.get(url + q)
+        if r.status_code == 200 and r.text.strip():
+            return r.text.strip()[:900]
         print("ai error", r.status_code, r.text[:200], flush=True)
     except Exception as e:
         print("ai exception", repr(e), flush=True)
