@@ -73,7 +73,8 @@ async def ask_diana(hist, text):
         lines.append(f"{who}: {m}")
     lines.append(f"کاربر: {text}")
     lines.append("دیانا:")
-    prompt = "\n".join(lines)
+    prompt = " | ".join(x.replace("\n", " ") for x in lines)
+    prompt = prompt[-1500:]
 
     headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) DianaBot/1.0",
                "Accept": "text/plain"}
