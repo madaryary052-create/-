@@ -73,7 +73,7 @@ async def ask_diana(hist, text):
     msgs.append({"role": "user", "content": text})
 
     if AI_KEY:
-        body = {"model": MODEL, "messages": msgs, "temperature": 1.0, "max_tokens": 300}
+        body = {"model": MODEL, "messages": msgs, "temperature": 1.0, "max_tokens": 450}
         headers = {"Authorization": "Bearer " + AI_KEY, "Content-Type": "application/json"}
         for attempt in range(2):
             try:
@@ -159,6 +159,12 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await msg.reply_text("باشه باشه 😌 آشتی... ولی دیگه دیر نکن!")
 
     reply = await ask_diana(u.get("hist", []), text)
+    if reply.startswith("😥"):
+        # جواب خطا رو ذخیره نکن تا شخصیت خراب نشه
+        u["last"] = time.time()
+        save()
+        await msg.reply_text(reply)
+        return
     # گاهی قهر الکی
     if random.random() < 0.06 and not u.get("pout"):
         u["pout"] = time.time() + 90
