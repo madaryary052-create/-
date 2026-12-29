@@ -21,8 +21,8 @@ DATA_FILE = os.path.join(HERE, "data.json")
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
 AI_KEY = os.environ.get("AI_KEY", "").strip()
-MODEL = os.environ.get("AI_MODEL", "openai")
-API = os.environ.get("AI_URL", "https://text.pollinations.ai/openai")
+MODEL = os.environ.get("AI_MODEL", "openai/gpt-4o-mini")
+API = os.environ.get("AI_URL", "https://models.github.ai/inference/chat/completions")
 
 IDLE_HOURS = 4          # بعد از چند ساعت بی‌خبری یادآوری کنه
 IDLE_COOLDOWN_H = 12    # هر چند ساعت یک بار ناراحت بشه
@@ -66,33 +66,52 @@ def user(uid, name=""):
 
 
 async def ask_diana(hist, text):
-    """چت با مدل — Pollinations (رایگان، بدون کلید)"""
+    """چت با مدل: اگه AI_KEY باشه Groq/OpenAI-سازگار، وگرنه Pollinations بدون کلید"""
+    msgs = [{"role": "system", "content": PERSONA}]
+    for role, m in hist[-HISTORY_LIMIT:]:
+        msgs.append({"role": "user" if role == "u" else "assistant", "content": m})
+    msgs.append({"role": "user", "content": text})
+
+    if AI_KEY:
+        body = {"model": MODEL, "messages": msgs, "temperature": 1.0, "max_tokens": 300}
+        headers = {"Authorization": "Bearer " + AI_KEY, "Content-Type": "application/json"}
+        for attempt in range(2):
+            try:
+                async with httpx.AsyncClient(timeout=60) as cl:
+                    r = await cl.post(API, json=body, headers=headers)
+                if r.status_code == 200:
+                    out = r.json()["choices"][0]["message"]["content"]
+                    if isinstance(out, list):
+                        out = "".join(p.get("text", "") for p in out if isinstance(p, dict))
+                    return str(out).strip()[:900]
+                print("ai error github", r.status_code, r.text[:300], flush=True)
+                if r.status_code in (429, 500, 502, 503):
+                    await asyncio.sleep(3)
+                    continue
+                break
+            except Exception as e:
+                print("ai exception github", repr(e), flush=True)
+                await asyncio.sleep(2)
+        return "😥 الان حال ندارم حرف بزنم، یه لحظه بعد امتحان کن"
+
+    # بدون کلید: Pollinations
     lines = []
     for role, m in hist[-HISTORY_LIMIT:]:
         who = "کاربر" if role == "u" else "دیانا"
         lines.append(f"{who}: {m}")
     lines.append(f"کاربر: {text}")
     lines.append("دیانا:")
-    prompt = " | ".join(x.replace("\n", " ") for x in lines)
-    prompt = prompt[-1500:]
-
-    headers = {"User-Agent": "Mozilla/5.0 (Linux; Android 12) DianaBot/1.0",
-               "Accept": "text/plain"}
-    base = "https://text.pollinations.ai/"
-    tries = [
-        base + urllib.parse.quote(prompt) + "?system=" + urllib.parse.quote(PERSONA) + "&model=openai&referrer=dianabot",
-        base + urllib.parse.quote(prompt) + "?system=" + urllib.parse.quote(PERSONA) + "&referrer=dianabot",
-        base + urllib.parse.quote(prompt),
-    ]
-    async with httpx.AsyncClient(timeout=70, follow_redirects=True) as cl:
-        for i, url in enumerate(tries):
-            try:
-                r = await cl.get(url, headers=headers)
-                if r.status_code == 200 and r.text.strip():
-                    return r.text.strip()[:900]
-                print("ai error", i, r.status_code, r.text[:200], flush=True)
-            except Exception as e:
-                print("ai exception", i, repr(e), flush=True)
+    prompt = " | ".join(x.replace("\n", " ") for x in lines)[-1500:]
+    url = ("https://text.pollinations.ai/" + urllib.parse.quote(prompt)
+           + "?system=" + urllib.parse.quote(PERSONA) + "&referrer=dianabot")
+    try:
+        async with httpx.AsyncClient(timeout=70, follow_redirects=True) as cl:
+            r = await cl.get(url, headers={"User-Agent": "Mozilla/5.0 DianaBot"})
+        if r.status_code == 200 and r.text.strip():
+            return r.text.strip()[:900]
+        print("ai error pollinations", r.status_code, r.text[:300], flush=True)
+    except Exception as e:
+        print("ai exception pollinations", repr(e), flush=True)
     return "😥 الان حال ندارم حرف بزنم، یه لحظه بعد امتحان کن"
 
 
